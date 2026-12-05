@@ -216,3 +216,44 @@ inline void ai_sort(int* arr, int n) {
 
     std::copy(sorted.begin(), sorted.end(), arr);
 }
+
+inline void ls_sort(int* arr, int n) {
+    if (n <= 1) return;
+
+    namespace fs = std::filesystem;
+
+    char tmpl[] = "ls_sort_XXXXXX";
+    if (!mkdtemp(tmpl))
+        throw std::runtime_error("Failed to create folder");
+    std::string dir = tmpl;
+
+    for (int i = 0; i < n; ++i) {
+        uint32_t shifted = (uint32_t)((int64_t)arr[i] - std::numeric_limits<int>::min());
+        char name[40];
+        std::snprintf(name, sizeof(name), "%010u_%d", shifted, i);
+        std::ofstream(dir + "/" + name).put('\0');
+    }
+
+    std::string cmd = "LC_ALL=C ls -1 " + dir;
+    FILE* pipe = popen(cmd.c_str(), "r");
+    if (!pipe) {
+        fs::remove_all(dir);
+        throw std::runtime_error("Failed to run ls");
+    }
+
+    std::vector<int> sorted;
+    sorted.reserve(n);
+    char line[64];
+    while (std::fgets(line, sizeof(line), pipe)) {
+        uint32_t shifted = (uint32_t)std::strtoul(line, nullptr, 10);
+        sorted.push_back((int)((int64_t)shifted + std::numeric_limits<int>::min()));
+    }
+    pclose(pipe);
+
+    fs::remove_all(dir);
+
+    if ((int)sorted.size() != n)
+        throw std::runtime_error("ls returned the wrong number of files");
+
+    std::copy(sorted.begin(), sorted.end(), arr);
+}
