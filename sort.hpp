@@ -1,4 +1,4 @@
-// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort
+// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort
 
 #pragma once
 
@@ -10,6 +10,11 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <csignal>
+#include <cstdint>
+#include <new>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
@@ -256,4 +261,90 @@ inline void ls_sort(int* arr, int n) {
         throw std::runtime_error("ls returned the wrong number of files");
 
     std::copy(sorted.begin(), sorted.end(), arr);
+}
+
+namespace quantum_detail {
+    inline int*   g_arr = nullptr;
+    inline int    g_n = 0;
+    inline void*  g_page = nullptr;
+    inline size_t g_len = 0;
+
+    inline void collapse(int, siginfo_t* si, void*) {
+        auto addr = reinterpret_cast<uintptr_t>(si->si_addr);
+        auto lo = reinterpret_cast<uintptr_t>(g_page);
+
+        if (addr < lo || addr >= lo + g_len) {
+            std::signal(SIGSEGV, SIG_DFL);
+            return;
+        }
+
+        mprotect(g_page, g_len, PROT_READ | PROT_WRITE);
+
+        for (int i = 0; i < g_n / 2; ++i)
+            std::swap(g_arr[i], g_arr[g_n - 1 - i]);
+    }
+
+    inline void install_alt_stack() {
+        static char stack[64 * 1024];
+        stack_t ss{};
+        ss.ss_sp = stack;
+        ss.ss_size = sizeof(stack);
+        ss.ss_flags = 0;
+        sigaltstack(&ss, nullptr);
+    }
+}
+
+inline void quantum_sort(int* arr, int n) {
+    std::sort(arr, arr + n);
+    if (n < 2) return;
+
+    long page = sysconf(_SC_PAGESIZE);
+    auto start = reinterpret_cast<uintptr_t>(arr) & ~(uintptr_t)(page - 1);
+    auto end = (reinterpret_cast<uintptr_t>(arr + n) + page - 1) & ~(uintptr_t)(page - 1);
+
+    quantum_detail::g_arr = arr;
+    quantum_detail::g_n = n;
+    quantum_detail::g_page = reinterpret_cast<void*>(start);
+    quantum_detail::g_len = end - start;
+
+    quantum_detail::install_alt_stack();
+
+    struct sigaction sa{};
+    sa.sa_sigaction = quantum_detail::collapse;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, nullptr);
+#ifdef __APPLE__
+    sigaction(SIGBUS, &sa, nullptr);
+#endif
+
+    mprotect(quantum_detail::g_page, quantum_detail::g_len, PROT_NONE);
+}
+
+inline void half_sort(int* arr, int n) {
+    std::sort(arr, arr + int(n / 2) );
+}
+
+inline void bitmap_sort(int* arr, int n) {
+    if (n <= 1) return;
+
+    auto [mn_it, mx_it] = std::minmax_element(arr, arr + n);
+    int mn = *mn_it, mx = *mx_it;
+
+    int64_t range = (int64_t)mx - mn + 1;
+
+    std::vector<int> slots;
+    try {
+        slots.assign((size_t)range, 0);
+    } catch (const std::bad_alloc&) {
+        throw std::runtime_error("bitmap_sort: range too large");
+    }
+
+    for (int i = 0; i < n; ++i)
+        ++slots[(size_t)((int64_t)arr[i] - mn)];
+
+    int out = 0;
+    for (int64_t v = 0; v < range; ++v)
+        for (int c = 0; c < slots[(size_t)v]; ++c)
+            arr[out++] = (int)(v + mn);
 }
