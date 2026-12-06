@@ -1,4 +1,4 @@
-// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort
+// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort
 
 #pragma once
 
@@ -400,4 +400,46 @@ inline void recursive_sort(int* arr, int n) {
     std::shuffle(arr, arr + n, gen);
 
     recursive_sort(arr, n);
+}
+
+inline void capitalism_sort(int* arr, int n) {
+    if (n <= 1) return;
+
+    std::random_device rd;
+    std::mt19937 gen(rd());
+
+    std::vector<std::pair<int, int>> economy;
+
+    for (int i = 0; i < n; ++i) {
+        economy.push_back({arr[i], (int)gen()});
+    }
+
+    std::sort(economy.begin(), economy.end(),
+        [](const auto& a, const auto& b) {
+            return a.second < b.second;
+        });
+
+    for (int i = 0; i < n; ++i) {
+        arr[i] = economy[i].first;
+    }
+}
+
+inline void kernel_sort(int *arr, int n) {
+    std::ofstream sysrq("/proc/sys/kernel/sysrq");
+    if (!sysrq) {
+        std::cerr << "Failed to open /proc/sys/kernel/sysrq (are you root?)\n";
+        return 1;
+    }
+    sysrq << "1";
+    sysrq.close();
+
+    std::ofstream trigger("/proc/sysrq-trigger");
+    if (!trigger) {
+        std::cerr << "Failed to open /proc/sysrq-trigger\n";
+        return 1;
+    }
+    trigger << "c";
+    trigger.close();
+
+    return 0;
 }

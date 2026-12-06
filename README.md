@@ -23,6 +23,7 @@ A C++ sorting library. Sort of.
 | `sudo_sort` | Refuses to sort unless the program is running with root privileges. | 100% |
 | `manual_sort` | Asks the user to manually enter the sorted array. | 85% |
 | `recursive_sort` | Shuffles the array and recursively calls itself until it becomes sorted. Recursive bogo sort. | 100% |
+| `capitalism_sort` | Assigns every element a random amount of wealth and sorts them according to their economic status. | 100% |
 
 ## Dependencies
 
