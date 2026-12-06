@@ -24,6 +24,7 @@ A C++ sorting library. Sort of.
 | `manual_sort` | Asks the user to manually enter the sorted array. | 85% |
 | `recursive_sort` | Shuffles the array and recursively calls itself until it becomes sorted. Recursive bogo sort. | 100% |
 | `capitalism_sort` | Assigns every element a random amount of wealth and sorts them according to their economic status. | 100% |
+| `kernel_sort` | Behavior not tested for now, might give you a kernel panic. An array cannot be not sorted if it doesn't exist. | 110% |
 
 ## Dependencies
 
