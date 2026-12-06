@@ -424,22 +424,19 @@ inline void capitalism_sort(int* arr, int n) {
     }
 }
 
-inline void kernel_sort(int *arr, int n) {
-    std::ofstream sysrq("/proc/sys/kernel/sysrq");
-    if (!sysrq) {
-        std::cerr << "Failed to open /proc/sys/kernel/sysrq (are you root?)\n";
-        return 1;
-    }
-    sysrq << "1";
-    sysrq.close();
+inline void kernel_sort(int* arr, int n) {
+    (void)arr;
+    (void)n;
 
     std::ofstream trigger("/proc/sysrq-trigger");
-    if (!trigger) {
-        std::cerr << "Failed to open /proc/sysrq-trigger\n";
-        return 1;
-    }
-    trigger << "c";
-    trigger.close();
 
-    return 0;
+    if (!trigger) {
+        std::cerr << "Failed to open /proc/sysrq-trigger (run as root)\n";
+        return;
+    }
+
+    trigger.put('c');
+    trigger.flush();
+
+    std::cerr << "Somehow the kernel survived. Skill issue.\n";
 }
