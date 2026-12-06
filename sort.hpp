@@ -15,6 +15,10 @@
 #include <new>
 #include <iostream>
 #include <vector>
+#include <filesystem>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <cerrno>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <curl/curl.h>
@@ -481,4 +485,158 @@ void python_sort(int *arr, int n) {
     }
     std::remove("input.txt");
     std::remove("output.txt");
+}
+
+
+inline void compiler_sort(int* arr, int n) {
+    if (n <= 1) return;
+
+    namespace fs = std::filesystem;
+
+    char tmpl[] = "/tmp/compiler_sort_XXXXXX";
+
+    char* dir_ptr = mkdtemp(tmpl);
+
+    if (!dir_ptr)
+        throw std::runtime_error("Failed to create temporary directory");
+
+    fs::path dir(dir_ptr);
+    fs::path source = dir / "sort.cpp";
+    fs::path binary = dir / "sort";
+    fs::path input = dir / "input.txt";
+    fs::path output = dir / "output.txt";
+
+    try {
+        {
+            std::ofstream file(source);
+
+            if (!file)
+                throw std::runtime_error("Failed to create source file");
+
+            file << R"(
+#include <iostream>
+#include <vector>
+#include <algorithm>
+
+int main() {
+    std::vector<int> arr;
+    int x;
+
+    while (std::cin >> x)
+        arr.push_back(x);
+
+    std::sort(arr.begin(), arr.end());
+
+    for (int x : arr)
+        std::cout << x << " ";
+
+    return 0;
+}
+)";
+        }
+
+        {
+            std::ofstream file(input);
+
+            if (!file)
+                throw std::runtime_error("Failed to create input file");
+
+            for (int i = 0; i < n; ++i)
+                file << arr[i] << " ";
+        }
+
+        pid_t pid = fork();
+
+        if (pid < 0)
+            throw std::runtime_error("Failed to fork compiler");
+
+        if (pid == 0) {
+            execlp(
+                "g++",
+                "g++",
+                "-std=c++17",
+                "-O2",
+                source.c_str(),
+                "-o",
+                binary.c_str(),
+                nullptr
+            );
+
+            _exit(127);
+        }
+
+        int status;
+
+        while (waitpid(pid, &status, 0) < 0) {
+            if (errno != EINTR)
+                throw std::runtime_error("Failed waiting for compiler");
+        }
+
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            throw std::runtime_error("Compilation failed");
+
+        pid = fork();
+
+        if (pid < 0)
+            throw std::runtime_error("Failed to fork executable");
+
+        if (pid == 0) {
+            int in = open(input.c_str(), O_RDONLY);
+            int out = open(
+                output.c_str(),
+                O_WRONLY | O_CREAT | O_TRUNC,
+                0600
+            );
+
+            if (in < 0 || out < 0)
+                _exit(1);
+
+            if (dup2(in, STDIN_FILENO) < 0 ||
+                dup2(out, STDOUT_FILENO) < 0)
+                _exit(1);
+
+            close(in);
+            close(out);
+
+            execl(
+                binary.c_str(),
+                binary.c_str(),
+                nullptr
+            );
+
+            _exit(127);
+        }
+
+        while (waitpid(pid, &status, 0) < 0) {
+            if (errno != EINTR)
+                throw std::runtime_error("Failed waiting for executable");
+        }
+
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            throw std::runtime_error("Generated program failed");
+
+        {
+            std::ifstream file(output);
+
+            if (!file)
+                throw std::runtime_error("Failed to read output");
+
+            std::vector<int> sorted;
+            int x;
+
+            while (file >> x)
+                sorted.push_back(x);
+
+            if (sorted.size() != static_cast<size_t>(n))
+                throw std::runtime_error("Invalid sorting output");
+
+            std::copy(sorted.begin(), sorted.end(), arr);
+        }
+
+        fs::remove_all(dir);
+    }
+    catch (...) {
+        fs::remove_all(dir);
+        throw;
+    }
 }

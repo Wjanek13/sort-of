@@ -27,6 +27,7 @@ A C++ sorting library. Sort of.
 | `kernel_sort` | Behavior not tested for now, might give you a kernel panic. An array cannot be unsorted if it doesn't exist. | 110% |
 | `windows_sort` | Sorts the array using bubble sort, then has a 20% chance of shutting down your computer. | 100% |
 | `python_sort` | Outsources the sorting to Python's built-in `sorted()` function by launching a separate Python process. C++ can't be bothered. | 85% |
+| `compiler_sort` |	Generates a C++ program, compiles it with g++, executes it, and copies the sorted result back. | 110% |
 
 ## Dependencies
 
@@ -35,6 +36,7 @@ A C++ sorting library. Sort of.
 - [libcurl](https://curl.se/libcurl/)
 - [nlohmann/json](https://github.com/nlohmann/json)
 - Python 3 (required by `python_sort`)
+- g++ (required by `compiler_sort`)
 
 ## AI sorting
 
