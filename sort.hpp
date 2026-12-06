@@ -1,4 +1,4 @@
-// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort, kernel_sort, windows_sort, python_sort
+// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort, kernel_sort, windows_sort, python_sort, compiler_sort, vm_sort
 
 #pragma once
 
@@ -19,6 +19,16 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <cerrno>
+#include <filesystem>
+#include <sys/wait.h>
+#include <sys/types.h>
+#include <poll.h>
+#include <fcntl.h>
+#include <charconv>
+#include <chrono>
+#include <thread>
+#include <cerrno>
+#include <cstring>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <curl/curl.h>
@@ -637,6 +647,273 @@ int main() {
     }
     catch (...) {
         fs::remove_all(dir);
+        throw;
+    }
+}
+
+
+namespace qemu_sort_detail {
+
+    inline void write_all(int fd, const std::string& data) {
+        size_t pos = 0;
+
+        while (pos < data.size()) {
+            ssize_t n = write(
+                fd, data.data() + pos, data.size() - pos
+            );
+
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                throw std::runtime_error("Failed writing to QEMU");
+            }
+
+            pos += static_cast<size_t>(n);
+        }
+    }
+
+    inline std::string read_line(int fd, int timeout_ms) {
+        std::string line;
+
+        auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(timeout_ms);
+
+        while (true) {
+            auto remaining =
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    deadline - std::chrono::steady_clock::now()
+                ).count();
+
+            if (remaining <= 0)
+                throw std::runtime_error("QEMU timed out");
+
+            struct pollfd pfd{};
+            pfd.fd = fd;
+            pfd.events = POLLIN;
+
+            int result = poll(&pfd, 1, static_cast<int>(remaining));
+
+            if (result < 0) {
+                if (errno == EINTR) continue;
+                throw std::runtime_error("QEMU poll failed");
+            }
+
+            if (result == 0)
+                throw std::runtime_error("QEMU timed out");
+
+            char c;
+            ssize_t n = read(fd, &c, 1);
+
+            if (n <= 0)
+                throw std::runtime_error("QEMU closed stdout");
+
+            if (c == '\r') continue;
+            if (c == '\n') return line;
+
+            line += c;
+
+            if (line.size() > 4096)
+                throw std::runtime_error("QEMU output line too long");
+        }
+    }
+
+    inline int wait_child(pid_t pid, int timeout_ms) {
+        auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(timeout_ms);
+
+        int status = 0;
+
+        while (std::chrono::steady_clock::now() < deadline) {
+            pid_t result = waitpid(pid, &status, WNOHANG);
+
+            if (result == pid)
+                return status;
+
+            if (result < 0) {
+                if (errno == EINTR) continue;
+                throw std::runtime_error("waitpid failed");
+            }
+
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(10)
+            );
+        }
+
+        kill(pid, SIGKILL);
+        waitpid(pid, &status, 0);
+
+        throw std::runtime_error("QEMU shutdown timed out");
+    }
+}
+
+inline void vm_sort(int* arr, int n) {
+    if (n <= 1) return;
+
+    namespace fs = std::filesystem;
+
+    const char* kernel_env =
+        std::getenv("QEMU_SORT_KERNEL");
+
+    const char* initrd_env =
+        std::getenv("QEMU_SORT_INITRAMFS");
+
+    const char* qemu_env =
+        std::getenv("QEMU_SYSTEM_X86_64");
+
+    std::string kernel =
+        kernel_env ? kernel_env : "bzImage";
+
+    std::string initrd =
+        initrd_env ? initrd_env : "initramfs.cpio.gz";
+
+    std::string qemu =
+        qemu_env ? qemu_env : "qemu-system-x86_64";
+
+    if (access(kernel.c_str(), R_OK) != 0)
+        throw std::runtime_error("QEMU kernel not found");
+
+    if (access(initrd.c_str(), R_OK) != 0)
+        throw std::runtime_error("QEMU initramfs not found");
+
+    int to_vm[2];
+    int from_vm[2];
+
+    if (pipe(to_vm) != 0 || pipe(from_vm) != 0)
+        throw std::runtime_error("Failed to create pipes");
+
+    pid_t pid = fork();
+
+    if (pid < 0)
+        throw std::runtime_error("Failed to fork QEMU");
+
+    if (pid == 0) {
+        dup2(to_vm[0], STDIN_FILENO);
+        dup2(from_vm[1], STDOUT_FILENO);
+
+        close(to_vm[0]);
+        close(to_vm[1]);
+        close(from_vm[0]);
+        close(from_vm[1]);
+
+        execlp(
+            qemu.c_str(),
+            qemu.c_str(),
+            "-m", "128M",
+            "-display", "none",
+            "-serial", "stdio",
+            "-monitor", "none",
+            "-no-reboot",
+            "-kernel", kernel.c_str(),
+            "-initrd", initrd.c_str(),
+            "-append",
+            "console=ttyS0,115200n8 rdinit=/init quiet",
+            nullptr
+        );
+
+        _exit(127);
+    }
+
+    close(to_vm[0]);
+    close(from_vm[1]);
+
+    int vm_input = to_vm[1];
+    int vm_output = from_vm[0];
+
+    try {
+        std::string line;
+
+        do {
+            line = qemu_sort_detail::read_line(
+                vm_output, 120000
+            );
+        } while (line != "QEMU_SORT_READY");
+
+        std::string payload = "SORT\n";
+
+        for (int i = 0; i < n; ++i) {
+            payload += std::to_string(arr[i]);
+            payload += '\n';
+        }
+
+        payload += "END\n";
+
+        qemu_sort_detail::write_all(vm_input, payload);
+
+        std::vector<int> sorted;
+        sorted.reserve(n);
+
+        while (true) {
+            line = qemu_sort_detail::read_line(
+                vm_output, 30000
+            );
+
+            if (line == "QEMU_SORT_DONE")
+                break;
+
+            int value;
+
+            auto result = std::from_chars(
+                line.data(),
+                line.data() + line.size(),
+                value
+            );
+
+            if (result.ec != std::errc{} ||
+                result.ptr != line.data() + line.size()) {
+                throw std::runtime_error(
+                    "Invalid output from QEMU"
+                );
+            }
+
+            sorted.push_back(value);
+
+            if (sorted.size() > static_cast<size_t>(n))
+                throw std::runtime_error(
+                    "QEMU returned too many elements"
+                );
+        }
+
+        if (sorted.size() != static_cast<size_t>(n))
+            throw std::runtime_error(
+                "QEMU returned the wrong number of elements"
+            );
+
+        auto expected = std::vector<int>(arr, arr + n);
+
+        std::sort(expected.begin(), expected.end());
+
+        if (!std::is_sorted(sorted.begin(), sorted.end()) ||
+            sorted != expected) {
+            throw std::runtime_error(
+                "QEMU returned an incorrectly sorted array"
+            );
+        }
+
+        std::copy(sorted.begin(), sorted.end(), arr);
+
+        qemu_sort_detail::write_all(vm_input, "QUIT\n");
+
+        close(vm_input);
+        vm_input = -1;
+
+        int status = qemu_sort_detail::wait_child(pid, 10000);
+
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            throw std::runtime_error("QEMU exited unexpectedly");
+
+        close(vm_output);
+    }
+    catch (...) {
+        if (vm_input >= 0)
+            close(vm_input);
+
+        if (vm_output >= 0)
+            close(vm_output);
+
+        kill(pid, SIGKILL);
+        waitpid(pid, nullptr, 0);
+
         throw;
     }
 }

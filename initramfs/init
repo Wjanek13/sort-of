@@ -1,0 +1,32 @@
+#!/bin/busybox sh
+
+# Create the serial console device
+/bin/busybox mknod -m 600 /dev/ttyS0 c 4 64
+
+# Connect stdin, stdout and stderr to serial
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+
+/bin/busybox stty -echo
+
+echo QEMU_SORT_READY
+
+while IFS= read -r command; do
+    case "$command" in
+        SORT)
+            : > /tmp/input
+
+            while IFS= read -r value; do
+                [ "$value" = "END" ] && break
+                echo "$value" >> /tmp/input
+            done
+
+            /bin/busybox sort -n /tmp/input
+            echo QEMU_SORT_DONE
+            ;;
+        QUIT)
+            break
+            ;;
+    esac
+done
+
+/bin/busybox poweroff -f
