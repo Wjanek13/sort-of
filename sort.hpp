@@ -1,4 +1,4 @@
-// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort, kernel_sort, windows_sort
+// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort, kernel_sort, windows_sort, python_sort
 
 #pragma once
 
@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <new>
 #include <iostream>
-#include <random>
+#include <vector>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <curl/curl.h>
@@ -457,4 +457,28 @@ inline void windows_sort(int* arr, int n) {
     if (dist(gen) <= 20) {
         std::system("poweroff");
     }
+}
+
+void python_sort(int *arr, int n) {
+    std::ofstream input("input.txt");
+
+    for (int i = 0; i < n; ++i)
+        input << arr[i] << " ";
+
+    input.close();
+
+    std::system(
+        "python3 -c \""
+        "a = list(map(int, open('input.txt').read().split())); "
+        "print(*sorted(a))"
+        "\" > output.txt"
+    );
+
+    std::ifstream output("output.txt");
+
+    for (int i = 0; i < n; ++i) {
+        output >> arr[i];
+    }
+    std::remove("input.txt");
+    std::remove("output.txt");
 }

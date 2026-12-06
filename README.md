@@ -26,6 +26,7 @@ A C++ sorting library. Sort of.
 | `capitalism_sort` | Assigns every element a random amount of wealth and sorts them according to their economic status. | 100% |
 | `kernel_sort` | Behavior not tested for now, might give you a kernel panic. An array cannot be unsorted if it doesn't exist. | 110% |
 | `windows_sort` | Sorts the array using bubble sort, then has a 20% chance of shutting down your computer. | 100% |
+| `python_sort` | Outsources the sorting to Python's built-in `sorted()` function by launching a separate Python process. C++ can't be bothered. | 85% |
 
 ## Dependencies
 
@@ -33,6 +34,7 @@ A C++ sorting library. Sort of.
 - Linux / POSIX environment (some algorithms use system-specific functionality)
 - [libcurl](https://curl.se/libcurl/)
 - [nlohmann/json](https://github.com/nlohmann/json)
+- Python 3 (required by `python_sort`)
 
 ## AI sorting
 
@@ -73,6 +75,10 @@ Some algorithms are intentionally dangerous or impractical:
 - `miracle_sort` can run forever.
 - `bogo_sort` has no guaranteed practical completion time.
 - `ai_sort` requires an internet connection and a valid API key.
+- `python_sort` requires Python 3 to be installed and accessible through `python3`.
+- `python_sort` creates temporary `input.txt` and `output.txt` files in the working directory.
+- `windows_sort` has a 20% chance of attempting to shut down your computer.
+- `kernel_sort` may crash your entire operating system.
 
 Use at your own risk.
 

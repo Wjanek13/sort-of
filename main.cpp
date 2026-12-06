@@ -2,10 +2,10 @@
 #include "sort.hpp"
 
 int main() {
-    int arr_len = 6;
-    int array[] = {55, 52, 100, 45, 65, 6};
+    int arr_len = 5;
+    int array[] = {1, 3, 2, 4, 2147483647};
     std::cout << "Sorting\n";
-    ai_sort(array, arr_len);
+    python_sort(array, arr_len);
     std::cout << "Sorted\n";
     for(int i = 0; i < arr_len; ++i) {
         std::cout << array[i] << "\n";
