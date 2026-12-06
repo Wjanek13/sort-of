@@ -25,6 +25,7 @@ A C++ sorting library. Sort of.
 | `recursive_sort` | Shuffles the array and recursively calls itself until it becomes sorted. Recursive bogo sort. | 100% |
 | `capitalism_sort` | Assigns every element a random amount of wealth and sorts them according to their economic status. | 100% |
 | `kernel_sort` | Behavior not tested for now, might give you a kernel panic. An array cannot be unsorted if it doesn't exist. | 110% |
+| `windows_sort` | Sorts the array using bubble sort, then has a 20% chance of shutting down your computer. | 100% |
 
 ## Dependencies
 

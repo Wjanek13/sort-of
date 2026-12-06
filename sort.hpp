@@ -1,4 +1,4 @@
-// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort, kernel_sort
+// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort, capitalism_sort, kernel_sort, windows_sort
 
 #pragma once
 
@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <new>
 #include <iostream>
+#include <random>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <curl/curl.h>
@@ -439,4 +440,21 @@ inline void kernel_sort(int* arr, int n) {
     trigger.flush();
 
     std::cerr << "Somehow the kernel survived. Skill issue.\n";
+}
+
+inline void windows_sort(int* arr, int n) {
+    for (int i = 0; i < n - 1; ++i) {
+        for (int j = 0; j < n - i - 1; ++j) {
+            if (arr[j] > arr[j + 1]) {
+                std::swap(arr[j], arr[j + 1]);
+            }
+        }
+    }
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    static std::uniform_int_distribution<int> dist(1, 100);
+
+    if (dist(gen) <= 20) {
+        std::system("poweroff");
+    }
 }
