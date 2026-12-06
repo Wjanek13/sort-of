@@ -1,4 +1,4 @@
-// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort
+// current sorting algorithms: miracle_sort, bogo_sort, simple_sort, overflow_sort, unsort, maybe_sort, average_sort, stalin_sort, ai_sort, ls_sort, quantum_sort, half_sort, bitmap_sort, panic_sort, sudo_sort, manual_sort, recursive_sort
 
 #pragma once
 
@@ -13,6 +13,7 @@
 #include <csignal>
 #include <cstdint>
 #include <new>
+#include <iostream>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <curl/curl.h>
@@ -265,6 +266,7 @@ inline void ls_sort(int* arr, int n) {
 
 namespace quantum_detail {
     inline int*   g_arr = nullptr;
+    inline int*   g_original = nullptr;
     inline int    g_n = 0;
     inline void*  g_page = nullptr;
     inline size_t g_len = 0;
@@ -280,8 +282,10 @@ namespace quantum_detail {
 
         mprotect(g_page, g_len, PROT_READ | PROT_WRITE);
 
-        for (int i = 0; i < g_n / 2; ++i)
-            std::swap(g_arr[i], g_arr[g_n - 1 - i]);
+        std::copy(g_original, g_original + g_n, g_arr);
+
+        delete[] g_original;
+        g_original = nullptr;
     }
 
     inline void install_alt_stack() {
@@ -295,8 +299,12 @@ namespace quantum_detail {
 }
 
 inline void quantum_sort(int* arr, int n) {
-    std::sort(arr, arr + n);
     if (n < 2) return;
+
+    quantum_detail::g_original = new int[n];
+    std::copy(arr, arr + n, quantum_detail::g_original);
+
+    std::sort(arr, arr + n);
 
     long page = sysconf(_SC_PAGESIZE);
     auto start = reinterpret_cast<uintptr_t>(arr) & ~(uintptr_t)(page - 1);
@@ -347,4 +355,49 @@ inline void bitmap_sort(int* arr, int n) {
     for (int64_t v = 0; v < range; ++v)
         for (int c = 0; c < slots[(size_t)v]; ++c)
             arr[out++] = (int)(v + mn);
+}
+
+inline void panic_sort(int *arr, int n) {
+    if(!std::is_sorted(arr, arr+n)) {
+        throw std::runtime_error("Array is not sorted!");
+    }
+}
+
+inline void sudo_sort(int* arr, int n) {
+    if (geteuid() != 0) {
+        throw std::runtime_error(
+            "Permission denied. Try running with sudo."
+        );
+    }
+
+    std::sort(arr, arr + n);
+}
+
+inline void manual_sort(int* arr, int n) {
+    std::cout << "The current array contains elements: ";
+
+    for (int i = 0; i < n; ++i) {
+        std::cout << arr[i] << " ";
+    }
+
+    std::cout << "\nPlease input the sorted elements of the array "
+                 "(separated by spaces): " << std::endl;
+
+    for (int i = 0; i < n; ++i) {
+        if (!(std::cin >> arr[i])) {
+            throw std::runtime_error("Invalid input!");
+        }
+    }
+}
+
+inline void recursive_sort(int* arr, int n) {
+    if (n <= 1 || std::is_sorted(arr, arr + n))
+        return;
+
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+
+    std::shuffle(arr, arr + n, gen);
+
+    recursive_sort(arr, n);
 }
