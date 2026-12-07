@@ -134,7 +134,7 @@ It starts an entire database server, creates a database, and executes an SQL que
 Include the header in your C++ project:
 
 ```cpp
-#include "sort-of.hpp"
+#include "sort.hpp"
 ```
 
 All sorting functions operate directly on an integer array and take two arguments:
