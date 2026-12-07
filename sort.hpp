@@ -29,6 +29,12 @@
 #include <thread>
 #include <cerrno>
 #include <cstring>
+#include <charconv>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <unistd.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <curl/curl.h>
@@ -914,6 +920,155 @@ inline void vm_sort(int* arr, int n) {
         kill(pid, SIGKILL);
         waitpid(pid, nullptr, 0);
 
+        throw;
+    }
+}
+
+inline void sql_sort(int* arr, int n) {
+    if (!arr || n <= 1)
+        return;
+
+    namespace fs = std::filesystem;
+
+    char temp_template[] = "/tmp/sort-of-sql-XXXXXX";
+    char* temp_dir = mkdtemp(temp_template);
+
+    if (!temp_dir)
+        throw std::runtime_error("sql_sort: failed to create temp directory");
+
+    fs::path dir(temp_dir);
+    fs::path data = dir / "data";
+    fs::path sql_file = dir / "sort.sql";
+    fs::path output_file = dir / "output.txt";
+
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> port_dist(20000, 50000);
+
+    int port = port_dist(gen);
+
+    bool server_started = false;
+
+    auto cleanup = [&]() {
+        if (server_started) {
+            std::string stop =
+                "pg_ctl -D '" + data.string() +
+                "' -m immediate -w stop >/dev/null 2>&1";
+
+            std::system(stop.c_str());
+        }
+
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    };
+
+    try {
+        std::string init =
+            "initdb -D '" + data.string() +
+            "' -U postgres --auth=trust --no-locale "
+            ">/dev/null 2>&1";
+
+        if (std::system(init.c_str()) != 0)
+            throw std::runtime_error("sql_sort: initdb failed");
+            fs::path log_file = dir / "postgres.log";
+
+            std::string start =
+            "pg_ctl -D '" + data.string() +
+            "' -l '" + log_file.string() +
+            "' -o \"-h 127.0.0.1 -p " +
+            std::to_string(port) +
+            " -k " + dir.string() +
+            " -F\" -w start";
+
+            if (std::system(start.c_str()) != 0) {
+                std::ifstream log(log_file);
+                std::string line;
+
+                while (std::getline(log, line))
+                std::cerr << line << '\n';
+
+                throw std::runtime_error("sql_sort: PostgreSQL failed to start");
+            }
+
+            server_started = true;
+
+        std::string create_db =
+            "createdb -h 127.0.0.1 -p " +
+            std::to_string(port) +
+            " -U postgres sortdb";
+
+        if (std::system(create_db.c_str()) != 0)
+            throw std::runtime_error("sql_sort: failed to create database");
+
+        {
+            std::ofstream sql(sql_file);
+
+            if (!sql)
+                throw std::runtime_error("sql_sort: failed to create SQL file");
+
+            sql << "CREATE TABLE numbers (value BIGINT NOT NULL);\n";
+            sql << "COPY numbers(value) FROM STDIN;\n";
+
+            for (int i = 0; i < n; ++i)
+                sql << arr[i] << '\n';
+
+            sql << "\\.\n";
+            sql << "SELECT value FROM numbers ORDER BY value ASC;\n";
+        }
+
+        std::string query =
+            "psql -h 127.0.0.1 -p " +
+            std::to_string(port) +
+            " -U postgres -d sortdb "
+            "-X -q -A -t -v ON_ERROR_STOP=1 "
+            "-f '" + sql_file.string() +
+            "' > '" + output_file.string() + "'";
+
+        if (std::system(query.c_str()) != 0)
+            throw std::runtime_error("sql_sort: SQL query failed");
+
+        std::ifstream output(output_file);
+
+        if (!output)
+            throw std::runtime_error("sql_sort: failed to read SQL output");
+
+        int* result = new int[n];
+        int count = 0;
+        std::string line;
+
+        while (std::getline(output, line)) {
+            if (count >= n) {
+                delete[] result;
+                throw std::runtime_error("sql_sort: too many results");
+            }
+
+            int value;
+            auto [ptr, ec] = std::from_chars(
+                line.data(),
+                line.data() + line.size(),
+                value
+            );
+
+            if (ec != std::errc{} || ptr != line.data() + line.size()) {
+                delete[] result;
+                throw std::runtime_error("sql_sort: invalid SQL result");
+            }
+
+            result[count++] = value;
+        }
+
+        if (count != n) {
+            delete[] result;
+            throw std::runtime_error("sql_sort: incorrect result count");
+        }
+
+        std::copy(result, result + n, arr);
+        delete[] result;
+
+        cleanup();
+    }
+    catch (...) {
+        cleanup();
         throw;
     }
 }

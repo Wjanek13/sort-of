@@ -29,6 +29,7 @@ A C++ sorting library. Sort of.
 | `python_sort` | Outsources the sorting to Python's built-in `sorted()` function by launching a separate Python process. C++ can't be bothered. | 85% |
 | `compiler_sort` | Generates a C++ program, compiles it with g++, executes it, and copies the sorted result back. | 110% |
 | `vm_sort` | Boots an entire Linux virtual machine using QEMU, sends the array over a serial connection, sorts it inside the VM using BusyBox, and retrieves the result. | 120% |
+| `sql_sort` | Creates a temporary PostgreSQL server, creates a database, inserts the array, executes `ORDER BY`, retrieves the sorted values, and destroys the entire database cluster. | 150% |
 
 ## Dependencies
 
@@ -40,6 +41,7 @@ A C++ sorting library. Sort of.
 - g++ (required by `compiler_sort`)
 - QEMU (`qemu-system-x86_64`, required by `vm_sort`)
 - A custom-built Linux kernel and initramfs containing BusyBox (required by `vm_sort`)
+- PostgreSQL (`initdb`, `pg_ctl`, `createdb`, and `psql`, required by `sql_sort`)
 
 ## AI sorting
 
@@ -85,6 +87,48 @@ Because apparently calling `std::sort()` was too easy.
 
 It literally boots another operating system to sort an array that already exists in memory.
 
+## SQL sorting
+
+`sql_sort` takes sorting to an entirely unnecessary level by launching a complete PostgreSQL server just to sort an array.
+
+How it works:
+
+1. Creates a temporary directory for the database cluster.
+2. Initializes a fresh PostgreSQL cluster using `initdb`.
+3. Starts PostgreSQL on a randomly selected localhost TCP port.
+4. Creates a database named `sortdb`.
+5. Creates a table containing the array values.
+6. Inserts the values using PostgreSQL's `COPY` command.
+7. Executes `SELECT value FROM numbers ORDER BY value ASC`.
+8. Retrieves the sorted values using `psql`.
+9. Copies the result back into the original array.
+10. Stops PostgreSQL and deletes the temporary database cluster.
+
+### Dependencies and configuration
+
+Install PostgreSQL on Arch Linux:
+
+```bash
+sudo pacman -S postgresql
+```
+
+The following executables must be available in `PATH`:
+
+- `initdb`
+- `pg_ctl`
+- `createdb`
+- `psql`
+
+No environment variables or existing PostgreSQL server configuration are required.
+
+`sql_sort` creates its own temporary database cluster and uses trust authentication for its local temporary connection. It does not use or modify your existing PostgreSQL databases.
+
+**Why?**
+
+Because apparently using `std::sort()` was too easy.
+
+It starts an entire database server, creates a database, and executes an SQL query just to sort five integers.
+
 ## Usage
 
 Include the header in your C++ project:
@@ -118,6 +162,7 @@ Some algorithms are intentionally dangerous or impractical:
 - `kernel_sort` may crash your entire operating system.
 - `compiler_sort` requires g++ and creates, compiles, and executes temporary source code.
 - `vm_sort` requires QEMU, a working Linux kernel, and a valid initramfs. It starts a virtual machine and may consume significant system resources.
+- `sql_sort` requires PostgreSQL utilities, starts a temporary database server, and consumes additional system resources. It must not be run as root.
 
 Use at your own risk.
 
